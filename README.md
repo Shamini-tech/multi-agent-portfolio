@@ -138,4 +138,3 @@ multi-agent-portfolio/
 └── .gitignore
 ```
 
-Based on the build guide "3 Multi-Agent Systems" by @dipanshu.decoded, adapted to run on free-tier providers with additional validation and guardrails.
