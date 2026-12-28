@@ -49,6 +49,8 @@ flowchart TD
 - The classifier returns JSON (`category`, `confidence`, `reasoning`). The route is **derived and validated in code**, so a malformed or unexpected reply escalates instead of crashing the graph.
 - Angry sentiment (simple keyword check) always escalates.
 - Billing and tech agents use mocked tools (`get_order`, `issue_refund`, `search_kb`) that can be swapped for real APIs. The refund amount is computed in code and passed to the model as facts, so the model cannot invent amounts.
+- The billing agent never guesses an order: without an order number it asks for one, and an unknown order goes to a human.
+- A refund above $50 is escalated to a human before any money is issued.
 - Escalations are written to `escalations.jsonl` as a stand-in for a Slack channel or queue.
 
 ```bash
@@ -90,7 +92,7 @@ python system-03-content-pipeline/main.py "Why agentic AI needs typed tool calls
 
 ## What I Would Add for Production
 
-Left out on purpose to keep the projects focused: authentication and role-based access, audit logging, human approval gates on refunds, a persistent checkpointer (SQLite) so an escalated ticket can resume, evaluation sets for the classifier and critique, and real integrations in place of the mocked tools.
+Left out on purpose to keep the projects focused: authentication and role-based access, audit logging, an approval workflow that lets a reviewer approve or reject escalated refunds, a persistent checkpointer (SQLite) so an escalated ticket can resume, evaluation sets for the classifier and critique, and real integrations in place of the mocked tools.
 
 ## Known Limitations
 
@@ -115,15 +117,6 @@ SERPER_API_KEY=...
 ```
 
 Never commit `.env`; it is listed in `.gitignore`.
-
-## Results
-
-<!-- Replace with numbers you measured yourself from a few runs. -->
-- Sample run time per system: _TBD_
-- Average critique loops before publish (System 03): _TBD_
-- Share of test tickets routed correctly (System 02): _TBD_
-
-<!-- Add a demo GIF or screenshot here: ![demo](docs/demo.gif) -->
 
 ## Project Layout
 
