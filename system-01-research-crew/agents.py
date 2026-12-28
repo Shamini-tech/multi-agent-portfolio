@@ -5,7 +5,7 @@ from crewai_tools import SerperDevTool
 
 load_dotenv()
 
-# Free-tier LLM instead of OpenAI (your OpenAI account has no credits).
+# Uses a free-tier LLM provider through CrewAI's LLM wrapper.
 # Change LLM_MODEL in .env to switch provider, e.g. "groq/llama-3.3-70b-versatile"
 llm = LLM(
     model=(os.getenv("LLM_MODEL") or "groq/openai/gpt-oss-20b").strip(),

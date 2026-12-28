@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -51,7 +53,7 @@ def critique_draft(state: ContentState) -> ContentState:
     user = f"Research brief:\n{state['research']}\n\nDraft:\n{state['draft']}"
     try:
         out = chat_json(CRITIQUE_PROMPT, user)
-        subs = [float(out.get(k, 0)) for k in ("accuracy", "tone", "structure")]
+        subs = [min(max(float(out.get(k, 0)), 0.0), 1.0) for k in ("accuracy", "tone", "structure")]
         score = sum(subs) / 3  # score is the average of the three sub-scores
         feedback = [str(f) for f in out.get("feedback", [])]
     except Exception as e:
@@ -71,11 +73,11 @@ def publish_content(state: ContentState) -> ContentState:
                    f"(< {PASS_SCORE}). Needs human review.")
     out_dir = Path(__file__).parent / "output"
     out_dir.mkdir(exist_ok=True)
-    slug = "-".join(state["topic"].lower().split())[:50] or "post"
+    slug = re.sub(r"[^a-z0-9]+", "-", state["topic"].lower()).strip("-")[:50] or "post"
     path = out_dir / f"{date.today()}-{slug}.md"
     note = f"\n\n> ⚠️ {flagged}\n" if flagged else ""
     excerpt = state["draft"].strip().split("\n\n")[0][:160]
-    front = (f"---\ntitle: {state['topic']}\ndate: {date.today()}\ntags: [agentic-ai, multi-agent]\n"
+    front = (f"---\ntitle: {json.dumps(state['topic'])}\ndate: {date.today()}\ntags: [agentic-ai, multi-agent]\n"
              f"excerpt: \"{excerpt.replace(chr(34), chr(39))}\"\nscore: {state['score']:.2f}\n"
              f"loops: {state['loops']}\n---\n\n")
     path.write_text(front + state["draft"] + note, encoding="utf-8")

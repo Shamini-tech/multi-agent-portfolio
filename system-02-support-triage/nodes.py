@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -8,8 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from llm_utils import chat, chat_json  # noqa: E402
 
 CONFIDENCE_THRESHOLD = 0.6
+APPROVAL_LIMIT = 50  # refunds above this need a human
 ANGRY_WORDS = ("furious", "angry", "unacceptable", "terrible", "worst", "scam",
-               "lawyer", "sue", "ridiculous", "disgusted", "fed up", "cancel everything")
+               "lawyer", "sue", "sued", "suing", "ridiculous", "disgusted", "fed up", "cancel everything")
 
 
 class TicketState(TypedDict, total=False):
@@ -20,7 +22,7 @@ class TicketState(TypedDict, total=False):
     sentiment: str     # angry / neutral
     route: str         # billing / tech / low_conf
     response: str
-    status: str        # resolved / escalated
+    status: str        # resolved / escalated / awaiting_customer
     handled_by: str
 
 
@@ -38,7 +40,7 @@ def get_order(order_id: str) -> dict:
 
 def issue_refund(order_id: str, amount: float) -> dict:
     """Issue a refund (mock). Example: issue_refund('1001', 29.0)."""
-    return {"order_id": order_id, "refunded": amount, "needs_manager": amount > 50}
+    return {"order_id": order_id, "refunded": amount, "needs_manager": amount > APPROVAL_LIMIT}
 
 
 KB = {
@@ -65,7 +67,7 @@ CLASSIFY_PROMPT = (
 
 def classify_ticket(state: TicketState) -> TicketState:
     ticket = state["ticket"]
-    sentiment = "angry" if any(w in ticket.lower() for w in ANGRY_WORDS) else "neutral"
+    sentiment = "angry" if any(re.search(rf"\b{re.escape(w)}\b", ticket.lower()) for w in ANGRY_WORDS) else "neutral"
     try:
         out = chat_json(CLASSIFY_PROMPT, ticket)
         category = str(out.get("category", "general")).lower().strip()
@@ -88,13 +90,22 @@ def classify_ticket(state: TicketState) -> TicketState:
 
 
 def billing_agent(state: TicketState) -> TicketState:
-    import re
-    m = re.search(r"\b(\d{4})\b", state["ticket"])
-    order_id = m.group(1) if m else "1001"
-    order = get_order(order_id) or ORDERS["1001"]
+    ticket = state["ticket"]
+    m = re.search(r"(?:\border\s*(?:id|number|no\.?)?\s*#?\s*|#)(\d{4})\b", ticket, re.IGNORECASE)
+    if not m:  # never guess an order
+        return {"response": "Please share your order number (for example: order 1001) so we can check it.",
+                "status": "awaiting_customer", "handled_by": "billing_agent"}
 
+    order_id = m.group(1)
+    order = get_order(order_id)
+    if not order:  # unknown order -> a person should look
+        return human_escalation(state)
+
+    wants_refund = re.search(r"\b(refund|twice|double|duplicate)", ticket, re.IGNORECASE)
     refund = None
-    if order.get("charges", 1) > 1:  # duplicate charge -> refund ONE extra charge
+    if wants_refund and order.get("charges", 1) > 1:  # refund ONE extra charge
+        if order["amount"] > APPROVAL_LIMIT:  # do not pay out before a human approves
+            return human_escalation(state)
         refund = issue_refund(order_id, order["amount"])
 
     facts = {"order": order, "refund_issued": refund}
@@ -102,10 +113,10 @@ def billing_agent(state: TicketState) -> TicketState:
         "You handle billing tickets: refunds, invoices, plan changes. "
         "Use ONLY the facts provided; do not invent amounts. "
         "If refund_issued is present, tell the customer that exact amount was refunded. "
-        "If refund_issued.needs_manager is true, say the refund needs manager approval. "
+        "If it is null, do not say or imply that any money was refunded. "
         "Be brief and polite."
     )
-    user = f"Ticket: {state['ticket']}\nFacts: {json.dumps(facts)}"
+    user = f"Ticket: {ticket}\nFacts: {json.dumps(facts)}"
     return {"response": chat(system, user), "status": "resolved", "handled_by": "billing_agent"}
 
 

@@ -4,7 +4,7 @@ Works with any provider LiteLLM supports (Gemini, Groq, ...). Pick the model in 
     LLM_MODEL=gemini/gemini-3.8-flash      (needs GEMINI_API_KEY)
     LLM_MODEL=groq/llama-3.3-70b-versatile (needs GROQ_API_KEY)
 
-Includes retry-with-backoff (the guide's fix for 429/503 errors).
+Includes retry-with-backoff for 429/503 errors.
 """
 import json
 import os
